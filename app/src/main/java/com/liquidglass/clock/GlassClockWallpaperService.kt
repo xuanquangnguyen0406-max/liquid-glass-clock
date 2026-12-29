@@ -100,7 +100,8 @@ class GlassClockWallpaperService : WallpaperService() {
         override fun onSharedPreferenceChanged(p: SharedPreferences, key: String?) {
             val old = config
             config = Prefs.load(p)
-            if (config.imageUri != old.imageUri || config.blur != old.blur) {
+            if (config.imageUri != old.imageUri || config.blur != old.blur ||
+                (config.imageUri == null && config.accent != old.accent)) {
                 rebuildBitmaps()
             }
             if (visible) {
@@ -140,7 +141,7 @@ class GlassClockWallpaperService : WallpaperService() {
                             handler.post(frame)
                         }
                     }
-                } catch (e: Exception) {
+                } catch (e: Throwable) {
                     // Giu nguyen bo anh cu neu nap that bai (URI bi thu hoi, thieu bo nho...)
                 }
             }
@@ -152,7 +153,7 @@ class GlassClockWallpaperService : WallpaperService() {
             var canvas: Canvas? = null
             var animating = false
             try {
-                canvas = holder.lockCanvas()
+                canvas = holder.surface.lockHardwareCanvas()
                 if (canvas != null) {
                     val b = bg
                     val bl = blurred
@@ -170,7 +171,7 @@ class GlassClockWallpaperService : WallpaperService() {
             } finally {
                 if (canvas != null) {
                     try {
-                        holder.unlockCanvasAndPost(canvas)
+                        holder.surface.unlockCanvasAndPost(canvas)
                     } catch (e: Exception) {
                     }
                 }

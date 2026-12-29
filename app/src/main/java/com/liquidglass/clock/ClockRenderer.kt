@@ -43,6 +43,7 @@ class ClockRenderer {
     private val panelRect = RectF()
     private val bgRect = RectF()
 
+    private var lens: Any? = null
     private var shownTime = ""
     private var prevTime = ""
     private var changeAt = 0L
@@ -134,6 +135,26 @@ class ClockRenderer {
         canvas.drawBitmap(blurred, null, bgRect, bitmapPaint)
         canvas.drawColor(Color.argb(36, 255, 255, 255))
         canvas.drawColor((cfg.accent and 0x00FFFFFF) or (22 shl 24))
+        // Android 13+: shader khuc xa; may cu hoac shader loi: phong to vien
+        var lensDrawn = false
+        if (android.os.Build.VERSION.SDK_INT >= 33 && canvas.isHardwareAccelerated) {
+            try {
+                val l = lens as? LensEffect ?: LensEffect().also { lens = it }
+                l.draw(canvas, bg, bgRect, panelRect, radius, padV * 0.9f)
+                lensDrawn = true
+            } catch (e: Exception) {
+                android.util.Log.w("GlassClock", "lens", e)
+            }
+        }
+        if (!lensDrawn) for ((k, zoom) in listOf(0.55f to 1.16f, 0.25f to 1.32f)) {
+            val inner = RectF(panelRect).apply { inset(padV * k, padV * k) }
+            val hole = Path().apply { addRoundRect(inner, radius - padV * k, radius - padV * k, Path.Direction.CW) }
+            canvas.save()
+            canvas.clipOutPath(hole)
+            canvas.scale(zoom, zoom, panelRect.centerX(), panelRect.centerY())
+            canvas.drawBitmap(bg, null, bgRect, bitmapPaint)
+            canvas.restore()
+        }
         highlightPaint.shader = LinearGradient(
             panelRect.left, panelRect.top, panelRect.left, panelRect.bottom,
             Color.argb(64, 255, 255, 255), Color.argb(6, 255, 255, 255),
@@ -208,9 +229,16 @@ class ClockRenderer {
     ) {
         val s = c.toString()
         digitPaint.color = if (c == ':') cfg.accent else Color.WHITE
+        val x = cellLeft + (cellW - digitPaint.measureText(s)) / 2f
+        // Than chu trong + vien sang
+        digitPaint.style = Paint.Style.FILL
+        digitPaint.alpha = alpha * 150 / 255
+        canvas.drawText(s, x, baseline, digitPaint)
+        digitPaint.style = Paint.Style.STROKE
+        digitPaint.strokeWidth = digitPaint.textSize * 0.012f
         digitPaint.alpha = alpha
-        val tw = digitPaint.measureText(s)
-        canvas.drawText(s, cellLeft + (cellW - tw) / 2f, baseline, digitPaint)
+        canvas.drawText(s, x, baseline, digitPaint)
+        digitPaint.style = Paint.Style.FILL
     }
 
     private fun drawTimeCentered(

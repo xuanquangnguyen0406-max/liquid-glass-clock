@@ -14,7 +14,7 @@ object Backgrounds {
     fun load(context: Context, w: Int, h: Int, cfg: ClockConfig): Bitmap {
         if (cfg.imageUri != null) {
             val bmp = decode(context, Uri.parse(cfg.imageUri), w, h)
-            if (bmp != null) return bmp
+            if (bmp != null) return fit(context, Uri.parse(cfg.imageUri), bmp, w, h)
         }
         return gradient(w, h, cfg.accent)
     }
@@ -28,16 +28,44 @@ object Backgrounds {
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
 
             var sample = 1
-            while (bounds.outWidth / (sample * 2) >= w && bounds.outHeight / (sample * 2) >= h) {
+            while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxOf(w, h)) {
                 sample *= 2
             }
             val opts = BitmapFactory.Options().apply { inSampleSize = sample }
             context.contentResolver.openInputStream(uri)?.use {
                 BitmapFactory.decodeStream(it, null, opts)
             }
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             null
         }
+    }
+
+    /** Xoay theo EXIF va cat dung co man hinh de tiet kiem RAM. */
+    private fun fit(context: Context, uri: Uri, src: Bitmap, w: Int, h: Int): Bitmap {
+        val deg = try {
+            context.contentResolver.openInputStream(uri)?.use {
+                when (android.media.ExifInterface(it).getAttributeInt("Orientation", 1)) {
+                    6 -> 90f
+                    3 -> 180f
+                    8 -> 270f
+                    else -> 0f
+                }
+            } ?: 0f
+        } catch (e: Exception) { 0f }
+        val turned = deg == 90f || deg == 270f
+        val scale = maxOf(
+            w / (if (turned) src.height else src.width).toFloat(),
+            h / (if (turned) src.width else src.height).toFloat()
+        )
+        val m = android.graphics.Matrix()
+        m.postTranslate(-src.width / 2f, -src.height / 2f)
+        m.postRotate(deg)
+        m.postScale(scale, scale)
+        m.postTranslate(w / 2f, h / 2f)
+        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        Canvas(out).drawBitmap(src, m, Paint(Paint.FILTER_BITMAP_FLAG))
+        src.recycle()
+        return out
     }
 
     /** Nen mac dinh tu ve: gradient toi voi cac dom mau, khong dung tai nguyen ngoai. */
